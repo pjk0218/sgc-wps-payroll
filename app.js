@@ -1,7 +1,7 @@
 /* app.js — 화면과 저장. 급여 데이터는 이 브라우저와 선택한 공유 폴더 밖으로 나가지 않는다(서버 전송 없음). */
 (function () {
   'use strict';
-  const X = window.XlsBin, W = window.Wps, VERSION = '1.3.2';
+  const X = window.XlsBin, W = window.Wps, VERSION = '1.3.3';
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -369,7 +369,7 @@
       <p><b>Template is preserved:</b> the macro, the Export button and the formatting of the bank template (.xls) stay byte-for-byte the same; only cell values change. The formulas in the salary column and in Total Salary are kept.</p>
       <p><b>Self-check:</b> every created file is read back and compared (people count, total, value date, IDs, IBANs). If anything differs, nothing is saved.</p>
       <p><b>Storage layout:</b> in the shared folder: <code>templates/</code>, <code>master.json</code>, and per month <code>2026-11/HR</code>, <code>2026-11/Accounting</code>, <code>2026-11/run.json</code>, <code>2026-11/draft.json</code> (the screen everyone shares) and <code>live.json</code> (which month the team is working on).</p>
-      <p><b>Final salary:</b> rows whose Payment Description says "Final Settlement", "Final Salary", "Final Payment" or "End of Service" (or a file whose name says so), and rows for a later month than the payroll month (for example a January file in the December run), are put automatically into a separate bank file per project, named "... -Final Salary.xls", with the description "Final Salary". Salary rows of the same person stay in the normal salary file.</p>
+      <p><b>Final salary:</b> rows whose Payment Description says "Final Settlement", "Final Salary", "Final Payment" or "End of Service" (or a file whose name says so), and rows for the month right after the payroll month (for example a January file in the December run), are put automatically into a separate bank file per project, named "... -Final Salary.xls", with the description "Final Salary". Salary rows of the same person stay in the normal salary file.</p>
       <p><b>Working together:</b> every change (HR files, dates, choices) is saved to the shared folder at once; other screens check every 3 seconds and follow. Enter your name at the top so others see who changed what.</p>
       <p><b>Privacy:</b> payroll data stays in this browser and in the shared folder you choose. Nothing is sent to a server.</p><p class="muted small">v${VERSION}</p></section>`;
   }

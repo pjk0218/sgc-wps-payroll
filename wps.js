@@ -29,8 +29,8 @@
     let y = m[2] ? +m[2] : [runYear - 1, runYear, runYear + 1].sort((a, b) => Math.abs(a * 12 + mi - run) - Math.abs(b * 12 + mi - run))[0];
     return { month: mi, year: y, n: y * 12 + mi };
   }
-  // 실행 월보다 뒤의 달(예: 12월 작업에 January 2027) = 퇴사자 선지급 → Final Salary로 분리 (JK 확정 2026-12-20)
-  function laterMonth(desc, fileName, runMonth, runYear) { const d = monthIn(desc, runMonth, runYear) || monthIn(fileName, runMonth, runYear); return d && d.n > runYear * 12 + runMonth ? d : null; }
+  // 실행 월의 바로 다음 달(예: 12월 작업에 January 2027) = Final Salary로 분리. 다음 달만 해당 (JK 확정 2026-12-20)
+  function laterMonth(desc, fileName, runMonth, runYear) { const d = monthIn(desc, runMonth, runYear) || monthIn(fileName, runMonth, runYear); return d && d.n === runYear * 12 + runMonth + 1 ? d : null; }
   // 항상 별도 파일로 빼는 사람(사번 → 출력)은 코드에 두지 않고 공유 폴더 settings.json에 둔다 (개인 신분번호 공개 방지)
   const DEFAULT_SPECIAL = {};
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -144,7 +144,7 @@
         const dm = fs ? null : MONTHS.find((mm) => e.desc.toLowerCase().includes(mm.toLowerCase())); if (dm && dm.toLowerCase() !== monthName) wrongMonth++;
         groups[out].push(row);
       }
-      if (laterRows) note('info', 'later-month', inp.output, null, `"${inp.fileName}" is for a later month than ${MONTHS[opts.month - 1]} ${opts.year} (${laterRows} rows) — treated as Final Salary and put in the separate Final Salary file`);
+      if (laterRows) note('info', 'later-month', inp.output, null, `"${inp.fileName}" is for the next month (${MONTHS[opts.month % 12]}) after ${MONTHS[opts.month - 1]} ${opts.year} (${laterRows} rows) — treated as Final Salary and put in the separate Final Salary file`);
       if (wrongMonth) note('warn', 'month', inp.output, null, `Payment description in "${inp.fileName}" is not ${MONTHS[opts.month - 1]} (${wrongMonth} rows). Check that this is not another month's file`);
       if (inp.header && typeof inp.header.total === 'number') { const s = r2(inp.employees.reduce((a, e) => a + e.salary, 0)); if (Math.abs(s - inp.header.total) > 0.05) note('warn', 'hr-total', inp.output, null, `Total Salary in the header of "${inp.fileName}" (${inp.header.total}) differs from the sum of rows (${s})`); }
     }
