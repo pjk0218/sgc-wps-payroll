@@ -18,8 +18,8 @@
   ];
   // 퇴직 정산(Final Salary): 급여와 같은 양식을 쓰되 별도 파일, 은행 설명은 'Final Salary'로 통일
   for (const o of OUTPUTS.slice()) OUTPUTS.push({ key: o.key + '-fs', base: o.key, fs: true, no: o.no, tag: o.tag, tail: o.tail + ' -Final Salary', label: o.label + ' – Final Salary' });
-  const FS_RE = /final\s*settle?ment|final\s*salary|end\s*of\s*service/i;
-  const isFinalSettlement = (desc, fileName) => FS_RE.test(desc || '') || /final\s*settle?ment|final\s*salary/i.test(fileName || '');
+  const FS_RE = /final\s*settle?ment|final\s*salary|final\s*payment|end\s*of\s*service/i;
+  const isFinalSettlement = (desc, fileName) => FS_RE.test(desc || '') || /final\s*settle?ment|final\s*salary|final\s*payment/i.test(fileName || '');
   // 항상 별도 파일로 빼는 사람(사번 → 출력)은 코드에 두지 않고 공유 폴더 settings.json에 둔다 (개인 신분번호 공개 방지)
   const DEFAULT_SPECIAL = {};
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
