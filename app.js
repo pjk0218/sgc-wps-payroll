@@ -1,7 +1,7 @@
 /* app.js — 화면과 저장. 급여 데이터는 이 브라우저와 선택한 공유 폴더 밖으로 나가지 않는다(서버 전송 없음). */
 (function () {
   'use strict';
-  const X = window.XlsBin, W = window.Wps, VERSION = '1.2.2';
+  const X = window.XlsBin, W = window.Wps, VERSION = '1.3.0';
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -73,12 +73,16 @@
   async function loadPrev() { S.prev = await readJson(prevMonthOf(S.month) + '/run.json', null); }
 
   // 연결 실패 이유를 화면에 남긴다 (조용히 끝나지 않게)
+  const SHARE_PATH = '\\\\JKPC\\WPS Payroll';
   function connectFail(msg) { S.connectMsg = msg; S.tab = 'run'; render(); }
   async function connectFolder(handle) {
     S.connectMsg = '';
     let step = 'pick';
     try {
-      if (!handle) handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      if (!handle) {
+        try { await navigator.clipboard.writeText(SHARE_PATH); toast('Path copied: ' + SHARE_PATH + ' — if the window is not already in WPS Payroll, press Ctrl+V in the Folder box, then Select Folder.'); } catch (e) { /* 클립보드 불가 */ }
+        handle = await window.showDirectoryPicker({ id: 'wps-shared', mode: 'readwrite' });
+      }
       step = 'permission';
       const perm = await handle.requestPermission({ mode: 'readwrite' });
       if (perm !== 'granted') return connectFail(`The browser did not give permission to edit the folder "${handle.name}" (answer: ${perm}). Click Connect shared folder again and choose "Edit files" / "Allow". If no question appears, click the icon left of the address bar → Site settings → File editing → set to "Ask" or "Allow", then reload the page.`);
@@ -246,7 +250,9 @@
   function viewRun() {
     let h = '';
     if (!window.showDirectoryPicker) h += `<div class="box warn">${t('unsupported')}</div>`;
-    if (S.store.kind !== 'folder' && window.showDirectoryPicker) h += `<div class="box new"><h3>Connect the team's shared folder first</h3>Click <b>Connect shared folder</b> (top right). In the folder window, type <code>\\\\JKPC\\WPS Payroll</code> in the <b>Folder:</b> box and click <b>Select Folder</b>, then <b>Edit files</b> / <b>Allow</b>. Do not pick a drive letter such as Z: — the browser silently refuses whole drives.</div>`;
+    if (S.store.kind !== 'folder' && window.showDirectoryPicker) h += S.pendingHandle
+      ? `<div class="box new"><h3>Shared folder "${esc(S.pendingHandle.name)}" is remembered — one click to reconnect</h3>Click anywhere on this page (or <button class="btn" data-act="reconnect">Reconnect now</button>) and choose <b>Allow on every visit</b>. After that it connects by itself every time you open the app in this browser.</div>`
+      : `<div class="box new"><h3>Connect the team's shared folder (only once per browser)</h3><button class="btn" data-act="reconnect">Connect now</button> — the path <code>${esc(SHARE_PATH)}</code> is copied for you. In the folder window press <b>Ctrl+V</b> in the <b>Folder:</b> box, click <b>Select Folder</b>, then <b>Edit files</b>. Next time the window opens in the same place and the app reconnects by itself.<div class="small muted" style="margin-top:6px">Each browser (Chrome, Edge, Aside…) remembers its own connection, so use the same browser every month. Do not pick a drive letter such as Z: — the browser silently refuses whole drives.</div></div>`;
     if (S.connectMsg) h += `<div class="box err"><h3>Shared folder not connected</h3>${esc(S.connectMsg)}<div class="small muted" style="margin-top:6px">Browser: ${esc(navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/g)?.join(' ') || navigator.userAgent)}</div></div>`;
     if (S.viewingHist) h += `<div class="box new">Viewing saved month <b>${esc(S.month)}</b> from History. Changes you make here are saved to this month and shown to the team. ${S.live && S.live.month !== S.month ? `<button class="link" data-act="goLive">Go to the month the team is working on (${esc(S.live.month)})</button>` : ''}</div>`;
     if (S.lastChange) h += `<p class="small muted" style="margin:0 0 10px">Shared with the team · last change by <b>${esc(S.lastChange.by)}</b> at ${esc((S.lastChange.at || '').slice(0, 16).replace('T', ' '))} · screens update every 3 seconds</p>`;
@@ -382,6 +388,7 @@
     else if (a === 'histDel') { const list = Object.keys(S.histSel).filter((m) => S.histSel[m]).sort(); if (!list.length) return; if (!confirm(`Delete ${list.join(', ')} for the whole team?\n\nHR files, bank files and records of ${list.length === 1 ? 'this month' : 'these months'} will be removed from the shared folder. This cannot be undone.`)) return; await deleteMonths(list); }
     else if (a === 'create') { el.disabled = true; el.textContent = t('working'); await createFiles(); }
     else if (a === 'dl') { const f = S.created.files[+el.dataset.i]; const u = await S.store.read(S.month + '/Accounting/' + f.name); if (u) download(f.name, u, 'application/vnd.ms-excel'); else toast('File not found in the shared folder.'); }
+    else if (a === 'reconnect') { connectFolder(S.pendingHandle); }
     else if (a === 'dlAll') { const list = []; for (const f of S.created.files) { const u = await S.store.read(S.month + '/Accounting/' + f.name); if (u) list.push({ name: f.name, data: u }); } download(`WPS_${S.month}.zip`, X.zipStore(list), 'application/zip'); }
     else if (a === 'hdl') { const u = await S.store.read(el.dataset.p); if (u) download(el.dataset.p.split('/').pop(), u, 'application/vnd.ms-excel'); }
     else if (a === 'mExport') { const lines = ['ID,Name,Bank,IBAN'].concat(Object.keys(S.master).map((id) => [id, S.master[id].name, S.master[id].bank, S.master[id].iban].map((v) => '"' + String(v || '').replace(/"/g, '""') + '"').join(','))); download('master.csv', te.encode('﻿' + lines.join('\r\n')), 'text/csv'); }
@@ -418,6 +425,12 @@
     if (type === 'drop') { const files = [...ev.dataTransfer.files]; if (z.dataset.drop === 'hr') await addHr(files); else await addTemplates(files); }
   }));
   $('#btnFolder').addEventListener('click', () => connectFolder(S.pendingHandle));
+  // 저장된 폴더가 있으면 페이지 아무 곳이나 처음 클릭할 때 권한을 다시 요청 (브라우저는 클릭 없이 요청 불가)
+  document.addEventListener('click', (ev) => {
+    if (!S.pendingHandle || S.store.kind === 'folder' || S.autoAsked) return;
+    if (ev.target.closest('#btnFolder,[data-act=reconnect]')) return;
+    S.autoAsked = true; connectFolder(S.pendingHandle);
+  }, true);
   document.addEventListener('focusout', () => { if (S.pendingRender) setTimeout(() => { if (S.pendingRender) { S.pendingRender = false; safeRender(); } }, 50); });
 
   (async function init() {
