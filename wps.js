@@ -20,6 +20,17 @@
   for (const o of OUTPUTS.slice()) OUTPUTS.push({ key: o.key + '-fs', base: o.key, fs: true, no: o.no, tag: o.tag, tail: o.tail + ' -Final Salary', label: o.label + ' – Final Salary' });
   const FS_RE = /final\s*settle?ment|final\s*salary|final\s*payment|end\s*of\s*service/i;
   const isFinalSettlement = (desc, fileName) => FS_RE.test(desc || '') || /final\s*settle?ment|final\s*salary|final\s*payment/i.test(fileName || '');
+  // 설명(없으면 파일 이름)에 적힌 달을 찾는다. 연도가 없으면 실행 월에 가장 가까운 해로 본다
+  const MON_RE = /(?<![a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])[\s._-]*(\d{4})?/i;
+  const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function monthIn(text, runMonth, runYear) {
+    const m = MON_RE.exec(String(text || '')); if (!m) return null;
+    const mi = MON3.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, run = runYear * 12 + runMonth;
+    let y = m[2] ? +m[2] : [runYear - 1, runYear, runYear + 1].sort((a, b) => Math.abs(a * 12 + mi - run) - Math.abs(b * 12 + mi - run))[0];
+    return { month: mi, year: y, n: y * 12 + mi };
+  }
+  // 실행 월보다 뒤의 달(예: 12월 작업에 January 2027) = 퇴사자 선지급 → Final Salary로 분리 (JK 확정 2026-12-20)
+  function laterMonth(desc, fileName, runMonth, runYear) { const d = monthIn(desc, runMonth, runYear) || monthIn(fileName, runMonth, runYear); return d && d.n > runYear * 12 + runMonth ? d : null; }
   // 항상 별도 파일로 빼는 사람(사번 → 출력)은 코드에 두지 않고 공유 폴더 settings.json에 둔다 (개인 신분번호 공개 방지)
   const DEFAULT_SPECIAL = {};
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -97,9 +108,10 @@
     const note = (level, type, output, e, msg, extra) => notices.push(Object.assign({ level, type, output, id: e ? e.id : '', name: e ? e.name : '', msg }, extra || {}));
     for (const inp of inputs) {
       if (!inp.output) { note('error', 'file', null, null, `Choose the output file for "${inp.fileName}"`); continue; }
-      let wrongMonth = 0;
+      let wrongMonth = 0, laterRows = 0;
       for (const e of inp.employees) {
-        const forcedFs = /-fs$/.test(inp.output), fs = forcedFs || isFinalSettlement(e.desc, inp.fileName);
+        const later = laterMonth(e.desc, inp.fileName, opts.month, opts.year); if (later) laterRows++;
+        const forcedFs = /-fs$/.test(inp.output), fs = forcedFs || isFinalSettlement(e.desc, inp.fileName) || !!later;
         const out = (special[e.id] || inp.output.replace(/-fs$/, '')) + (fs ? '-fs' : ''); (groups[out] = groups[out] || []);
         const m = master[e.id], o = ov[e.id] || {}; const row = { id: e.id, src: inp.fileName, srcRow: e.row, inMaster: !!m };
         if (m) {
@@ -132,6 +144,7 @@
         const dm = fs ? null : MONTHS.find((mm) => e.desc.toLowerCase().includes(mm.toLowerCase())); if (dm && dm.toLowerCase() !== monthName) wrongMonth++;
         groups[out].push(row);
       }
+      if (laterRows) note('info', 'later-month', inp.output, null, `"${inp.fileName}" is for a later month than ${MONTHS[opts.month - 1]} ${opts.year} (${laterRows} rows) — treated as Final Salary and put in the separate Final Salary file`);
       if (wrongMonth) note('warn', 'month', inp.output, null, `Payment description in "${inp.fileName}" is not ${MONTHS[opts.month - 1]} (${wrongMonth} rows). Check that this is not another month's file`);
       if (inp.header && typeof inp.header.total === 'number') { const s = r2(inp.employees.reduce((a, e) => a + e.salary, 0)); if (Math.abs(s - inp.header.total) > 0.05) note('warn', 'hr-total', inp.output, null, `Total Salary in the header of "${inp.fileName}" (${inp.header.total}) differs from the sum of rows (${s})`); }
     }
@@ -181,5 +194,5 @@
     for (let r = first; r <= lastRow; r++) lines.push([amt(g(r, 5)), pad(g(r, 4), 34), pad(g(r, 2), 35) + pad(g(r, 11), 35) + pad(g(r, 12), 35) + pad(g(r, 13), 35), pad(g(r, 3), 35), pad(g(r, 10), 35), '      ', amt(g(r, 6)), amt(g(r, 7)), amt(g(r, 8)), amt(g(r, 9)), pad(g(r, 1), 10), ' '.repeat(16), ' '.repeat(8), ' '.repeat(8)].join('\t'));
     lines.push('-'); return lines.join('\r\n') + '\r\n';
   }
-  return { isFinalSettlement, SHEET, OUTPUTS, MONTHS, DEFAULT_SPECIAL, detectOutput, detectTemplate, layout, readEmployees, readMasterSheet, valueDateFor, build, fill, macroPreview, normId, clean, cleanIban, r2 };
+  return { isFinalSettlement, laterMonth, monthIn, SHEET, OUTPUTS, MONTHS, DEFAULT_SPECIAL, detectOutput, detectTemplate, layout, readEmployees, readMasterSheet, valueDateFor, build, fill, macroPreview, normId, clean, cleanIban, r2 };
 });
