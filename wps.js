@@ -194,5 +194,42 @@
     for (let r = first; r <= lastRow; r++) lines.push([amt(g(r, 5)), pad(g(r, 4), 34), pad(g(r, 2), 35) + pad(g(r, 11), 35) + pad(g(r, 12), 35) + pad(g(r, 13), 35), pad(g(r, 3), 35), pad(g(r, 10), 35), '      ', amt(g(r, 6)), amt(g(r, 7)), amt(g(r, 8)), amt(g(r, 9)), pad(g(r, 1), 10), ' '.repeat(16), ' '.repeat(8), ' '.repeat(8)].join('\t'));
     lines.push('-'); return lines.join('\r\n') + '\r\n';
   }
-  return { isFinalSettlement, laterMonth, monthIn, SHEET, OUTPUTS, MONTHS, DEFAULT_SPECIAL, detectOutput, detectTemplate, layout, readEmployees, readMasterSheet, valueDateFor, build, fill, macroPreview, normId, clean, cleanIban, r2 };
+
+  // ───────── 은행 txt (BSF 매크로 MakeFixedWidth를 그대로 옮김) ─────────
+  // 매크로: 헤더 1줄 + 직원 1줄씩 + "-", 탭 구분·고정 폭, 줄 끝 CRLF. 한국어 Windows에서는 매크로의 아랍어 문구 때문에 컴파일이 안 돼 웹앱이 대신 만든다
+  const p2 = (n) => String(n).padStart(2, '0');
+  function vbFmt(v) { // Format(v, "###0.00") 후 "." → ","
+    if (v === undefined || v === null || v === '') return '';
+    let x = v; if (typeof x === 'string') { if (!x.trim() || isNaN(+x)) return x; x = +x; }
+    if (typeof x !== 'number' || !isFinite(x)) return String(v);
+    const r = Math.sign(x) * Math.round(Math.abs(x) * 100 + 1e-7) / 100; return (Object.is(r, -0) ? 0 : r).toFixed(2).replace('.', ',');
+  }
+  function vbStr(v) { // CStr / & 연결
+    if (v === undefined || v === null) return ''; if (typeof v === 'boolean') return v ? 'True' : 'False';
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(+v.toPrecision(15)); return String(v);
+  }
+  function vbPrintVal(v) { return typeof v === 'number' ? (v < 0 ? '' : ' ') + vbStr(v) + ' ' : vbStr(v); } // Print # 숫자는 앞뒤 공백
+  function pad(v, n, what) { const s = vbStr(v); if (s.length > n) throw new Error(`${what} "${s}" is longer than ${n} characters`); return s + ' '.repeat(n - s.length); }
+  function bankTxt(sheet, now) {
+    now = now || new Date(); const g = (r, c) => sheet.cells.get((r - 1) + ',' + (c - 1)); // 1-based (엑셀 행·열)
+    const C = (a) => { const c = a.charCodeAt(0) - 64, r = +a.slice(1); return g(r, c); };
+    const lines = []; const mol = vbStr(C('G14'));
+    if (!(mol.charAt(1) === '-' || mol.charAt(2) === '-')) throw new Error('Wrong MOL ID in G14: ' + mol);
+    const first = +C('C16'), count = +C('C18'); if (!(first > 0) || !(count >= 0)) throw new Error('Start row (C16) or number of entries (C18) is not a number');
+    const ref = now.getFullYear() + p2(now.getMonth() + 1) + p2(now.getDate()) + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '00';
+    const amt = pad(C('C20'), 15, 'Total Salary (C20)');
+    lines.push(['BSFR', pad(C('G13'), 6, 'Payroll code (G13)'), pad(C('C14'), 24, 'Account number (C14)'), 'SAR', vbPrintVal(C('F16')), vbFmt(amt.trim()), vbPrintVal(C('F16')), ref, '      ', pad(C('G14'), 18, 'MOL number (G14)')].join('\t'));
+    for (let r = first; r <= first + count - 1; r++) {
+      const c = (k) => g(r, k), who = 'Row ' + r + ' ';
+      lines.push([vbFmt(c(5)), pad(c(4), 34, who + 'IBAN'), pad(c(2), 35, who + 'name') + pad(c(11), 35, who + 'address 1') + pad(c(12), 35, who + 'address 2') + pad(c(13), 35, who + 'address 3'),
+        pad(c(3), 35, who + 'bank code'), pad(c(10), 35, who + 'description'), '      ', vbFmt(c(6)), vbFmt(c(7)), vbFmt(c(8)), vbFmt(c(9)), pad(c(1), 10, who + 'ID'), ' '.repeat(16), ' '.repeat(8), ' '.repeat(8)].join('\t'));
+    }
+    lines.push('-');
+    const text = lines.join('\r\n') + '\r\n';
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 126) throw new Error('The file contains a non-English character: "' + text[i] + '" — the bank file must be plain English letters');
+    const u8 = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) u8[i] = text.charCodeAt(i);
+    const name = now.getFullYear() + p2(now.getMonth() + 1) + p2(now.getDate()) + '-' + p2(now.getHours()) + p2(now.getMinutes()) + '.txt';
+    return { bytes: u8, text, name, count, ref };
+  }
+  return { bankTxt, isFinalSettlement, laterMonth, monthIn, SHEET, OUTPUTS, MONTHS, DEFAULT_SPECIAL, detectOutput, detectTemplate, layout, readEmployees, readMasterSheet, valueDateFor, build, fill, macroPreview, normId, clean, cleanIban, r2 };
 });

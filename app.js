@@ -1,7 +1,7 @@
 /* app.js — 화면과 저장. 급여 데이터는 이 브라우저와 선택한 공유 폴더 밖으로 나가지 않는다(서버 전송 없음). */
 (function () {
   'use strict';
-  const X = window.XlsBin, W = window.Wps, VERSION = '1.3.3';
+  const X = window.XlsBin, W = window.Wps, VERSION = '1.4.0';
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -295,7 +295,7 @@
   function createdBox() {
     if (!S.created) return ''; const c = S.created, dir = S.month;
     const who = c.by ? ` · by ${esc(c.by)}` : '', when = c.at ? ` · ${esc(c.at.slice(0, 16).replace('T', ' '))}` : '';
-    return `<section class="card"><div class="box ok"><h3>${t('done', esc((S.store.kind === 'folder' ? S.store.name + '/' : '') + dir + '/Accounting'))}</h3>${t('selfOk')}${c.added ? '<br>' + t('masterAdded', c.added) : ''}<div class="small muted">Created${when}${who}</div></div><table><tr><th>${t('file')}</th><th class="n">${t('people')}</th><th class="n">${t('sum')}</th><th></th></tr>${c.files.map((f, i) => `<tr><td>${esc(f.name)}</td><td class="n">${f.count}</td><td class="n">${money(f.total)}</td><td><button class="link" data-act="dl" data-i="${i}">${t('dl')}</button></td></tr>`).join('')}</table><p style="margin-top:12px"><button class="btn" data-act="dlAll">${t('dlAll')}</button></p><p class="small muted" style="margin-top:8px">Export button does not work in Excel? <button class="link" data-tab="help">See the 3 checks in How it works</button></p></section>`;
+    return `<section class="card"><div class="box ok"><h3>${t('done', esc((S.store.kind === 'folder' ? S.store.name + '/' : '') + dir + '/Accounting'))}</h3>${t('selfOk')}${c.added ? '<br>' + t('masterAdded', c.added) : ''}<div class="small muted">Created${when}${who}</div></div><table><tr><th>${t('file')}</th><th class="n">${t('people')}</th><th class="n">${t('sum')}</th><th></th></tr>${c.files.map((f, i) => `<tr><td>${esc(f.name)}</td><td class="n">${f.count}</td><td class="n">${money(f.total)}</td><td><button class="link" data-act="dl" data-i="${i}">${t('dl')}</button> · <button class="link" data-act="txt" data-i="${i}">Bank .txt</button></td></tr>`).join('')}</table><p style="margin-top:12px"><button class="btn primary" data-act="txtAll">Make all bank .txt files</button> <button class="btn" data-act="dlAll">${t('dlAll')}</button></p><p class="small muted" style="margin-top:8px">The bank .txt is made exactly like the Excel <b>Export</b> button (same macro rules), on any PC, without Excel. It is also saved in <code>${esc(dir)}/Accounting</code>. <button class="link" data-tab="help">More in How it works</button></p></section>`;
   }
   function viewMaster() {
     const ids = Object.keys(S.master), q = S.mq.trim().toLowerCase(); const rows = ids.filter((id) => !q || id.includes(q) || (S.master[id].name || '').toLowerCase().includes(q) || (S.master[id].iban || '').toLowerCase().includes(q)).sort((a, b) => (S.master[a].name || '').localeCompare(S.master[b].name || ''));
@@ -355,7 +355,8 @@
   }
   function viewHelp() {
     const m = S.month, expDir = (S.exportPath || 'Z:\\{month}\\Accounting').replace('{month}', m);
-    return `<section class="card" id="exportHelp"><h2>Export button does not work?</h2>
+    return `<section class="card"><h2>Bank .txt files (no Excel needed)</h2><p>After <b>Create bank files</b>, click <b>Make all bank .txt files</b> (or <b>Bank .txt</b> next to one file). The web app makes the same .txt the Excel <b>Export</b> button makes — the bank macro's rules were copied line by line and checked against real Export files (identical byte for byte). It works on every PC, also where the Arabic macro gives a "Compile error". Files are named like the macro (<code>yyyymmdd-hhmm</code>) plus the project, e.g. <code>20261220-1640-01-Khobar.txt</code>, and are saved in the month's Accounting folder.</p></section>
+    <section class="card" id="exportHelp"><h2>Export button does not work?</h2><p><b>Easiest:</b> use <b>Make all bank .txt files</b> in Monthly run instead of Excel. If you still want to use Excel:</p>
       <p>The Export button is a macro. Excel blocks it when a red bar says <b>"Microsoft blocked macros because the source of this file is not trusted"</b>. Do these 3 checks in order.</p>
       <ol style="line-height:1.7">
         <li><b>Use a team PC (Faisal or Jassim), not JKPC.</b> The bank macro contains Arabic text and only runs on Windows set up like the bank expects. On JKPC it always fails, even with the original bank file.</li>
@@ -389,6 +390,22 @@
     else if (a === 'create') { el.disabled = true; el.textContent = t('working'); await createFiles(); }
     else if (a === 'dl') { const f = S.created.files[+el.dataset.i]; const u = await S.store.read(S.month + '/Accounting/' + f.name); if (u) download(f.name, u, 'application/vnd.ms-excel'); else toast('File not found in the shared folder.'); }
     else if (a === 'reconnect') { connectFolder(S.pendingHandle); }
+    else if (a === 'txt' || a === 'txtAll') {
+      const now = new Date(), list = [], probs = [];
+      for (const i of a === 'txt' ? [+el.dataset.i] : S.created.files.map((_, k) => k)) {
+        const f = S.created.files[i];
+        try {
+          const u = await S.store.read(S.month + '/Accounting/' + f.name); if (!u) throw new Error('file not found in the shared folder');
+          const r = W.bankTxt(X.readXls(u, W.SHEET), now), lines = r.text.split('\r\n').slice(1, -2);
+          const sum = Math.round(lines.reduce((x, l) => x + Math.round(parseFloat(l.split('\t')[0].replace(',', '.')) * 100), 0)) / 100;
+          if (r.count !== f.count || Math.abs(sum - f.total) > 0.005) throw new Error(`check failed — ${r.count} people / ${sum} in the .txt vs ${f.count} / ${f.total} in the file`);
+          const mm = /^([\d.]+)\D.*?\(([^)]+)\)[^\d]*\d{4}\s*(.*?)\.xls$/i.exec(f.name) || []; const tag = [mm[1], mm[2], mm[3]].filter(Boolean).join('-').replace(/\s+/g, '-').replace(/[^A-Za-z0-9.\-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'bank';
+          const name = r.name.replace('.txt', '-' + tag + '.txt'); await S.store.write(S.month + '/Accounting/' + name, r.bytes); list.push({ name, data: r.bytes });
+        } catch (e) { probs.push(f.name + ': ' + e.message); }
+      }
+      if (list.length === 1) download(list[0].name, list[0].data, 'text/plain'); else if (list.length) download(`WPS_${S.month}_bank_txt.zip`, X.zipStore(list), 'application/zip');
+      if (probs.length) alert('These bank files were NOT made:\n\n' + probs.join('\n')); else toast(list.length + ' bank .txt file(s) made and saved in ' + S.month + '/Accounting.');
+    }
     else if (a === 'dlAll') { const list = []; for (const f of S.created.files) { const u = await S.store.read(S.month + '/Accounting/' + f.name); if (u) list.push({ name: f.name, data: u }); } download(`WPS_${S.month}.zip`, X.zipStore(list), 'application/zip'); }
     else if (a === 'hdl') { const u = await S.store.read(el.dataset.p); if (u) download(el.dataset.p.split('/').pop(), u, 'application/vnd.ms-excel'); }
     else if (a === 'mExport') { const lines = ['ID,Name,Bank,IBAN'].concat(Object.keys(S.master).map((id) => [id, S.master[id].name, S.master[id].bank, S.master[id].iban].map((v) => '"' + String(v || '').replace(/"/g, '""') + '"').join(','))); download('master.csv', te.encode('﻿' + lines.join('\r\n')), 'text/csv'); }
